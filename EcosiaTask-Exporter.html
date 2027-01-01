@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Task Import & Export Utility</title>
+    <style>
+        :root {
+            --primary: #0078d4;
+            --bg: #f5f5f5;
+            --surface: #ffffff;
+            --text: #252525;
+            --text-secondary: #616161;
+            --border: #e1dfdd;
+            --success: #107c10;
+            --error: #d13438;
+        }
+
+        [data-theme="dark"] {
+            --bg: #1e1e1e;
+            --surface: #2d2d2d;
+            --text: #ffffff;
+            --text-secondary: #cccccc;
+            --border: #3e3e42;
+        }
+
+        body {
+            font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 40px;
+            display: flex;
+            justify-content: center;
+            min-height: 100vh;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 800px;
+            background: var(--surface);
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+
+        h1 { margin-top: 0; color: var(--primary); }
+        h2 { font-size: 1.1rem; margin-bottom: 10px; }
+
+        .control-panel {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 30px;
+            padding-bottom: 20px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        label {
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+        }
+
+        select, input[type="file"], button {
+            padding: 10px;
+            border-radius: 4px;
+            border: 1px solid var(--border);
+            background: var(--bg);
+            color: var(--text);
+            font-size: 1rem;
+        }
+
+        button {
+            cursor: pointer;
+            font-weight: 600;
+            transition: background 0.2s;
+        }
+
+        button.primary {
+            background: var(--primary);
+            color: white;
+            border: none;
+        }
+
+        button.primary:hover { opacity: 0.9; }
+        button.secondary { background: var(--surface); border: 1px solid var(--border); }
+        button.secondary:hover { background: var(--hover); }
+        button.danger { background: var(--error); color: white; border: none; }
+
+        .preview-area {
+            margin-top: 20px;
+        }
+
+        .data-preview {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: 15px;
+            height: 300px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 0.85rem;
+            white-space: pre-wrap;
+            color: var(--text);
+        }
+
+        .status-msg {
+            margin-top: 10px;
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+        }
+
+        .error { color: var(--error); }
+        .success { color: var(--success); }
+
+        /* Modal */
+        .modal-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.5);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+        }
+
+        .modal {
+            background: var(--surface);
+            padding: 20px;
+            border-radius: 8px;
+            width: 90%;
+            max-width: 400px;
+        }
+
+        .modal-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        /* Print Styles */
+        @media print {
+            body { background: white; padding: 0; }
+            .container { box-shadow: none; max-width: 100%; }
+            .control-panel, .no-print { display: none; }
+            .preview-area { display: block; }
+            .data-preview { border: none; height: auto; overflow: visible; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Task Import & Export Utility</h1>
+    <p>Import tasks from a JSON file or export your current data.</p>
+
+    <div class="control-panel no-print">
+        <!-- Import Section -->
+        <div class="control-group">
+            <label>Import Data</label>
+            <input type="file" id="import-file" accept=".json">
+            <div style="display: flex; gap: 10px;">
+                <select id="import-target-key" style="flex: 1;">
+                    <option value="">Select Destination Key...</option>
+                </select>
+                <button id="import-btn" class="primary" disabled>Import</button>
+            </div>
+        </div>
+
+        <!-- Export Section -->
+        <div class="control-group">
+            <label>Export Data</label>
+            <select id="source-select">
+                <option value="">Loading sources...</option>
+            </select>
+            <div style="display: flex; gap: 10px;">
+                <select id="format-select" style="flex: 1;">
+                    <option value="json">JSON (For Import)</option>
+                    <option value="csv">CSV (For Excel/Sheets)</option>
+                    <option value="print">Print / Save as PDF</option>
+                </select>
+                <button id="download-btn" class="secondary" disabled>Download</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="control-panel no-print" style="border-bottom: none; padding-bottom: 0;">
+        <div class="control-group">
+            <label>&nbsp;</label>
+            <button id="load-btn" class="secondary">Load Data from LocalStorage</button>
+        </div>
+        <div class="control-group">
+            <label id="status-msg" class="status-msg">Ready</label>
+        </div>
+    </div>
+
+    <div class="preview-area">
+        <h2>Data Preview</h2>
+        <div id="preview" class="data-preview">No data loaded. Select a source and click "Load Data", or import a file.</div>
+    </div>
+</div>
+
+<!-- Import Confirmation Modal -->
+<div class="modal-overlay" id="import-modal">
+    <div class="modal">
+        <h3>Confirm Import</h3>
+        <p>You are about to import <strong id="import-count">0</strong> tasks into <strong id="import-target">...</strong>.</p>
+        <p>This will <strong>overwrite</strong> any existing data in that key.</p>
+        <div class="modal-actions">
+            <button id="modal-cancel" class="secondary">Cancel</button>
+            <button id="modal-confirm" class="primary">Import</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const els = {
+        importFile: document.getElementById('import-file'),
+        importTargetKey: document.getElementById('import-target-key'),
+        importBtn: document.getElementById('import-btn'),
+        sourceSelect: document.getElementById('source-select'),
+        loadBtn: document.getElementById('load-btn'),
+        formatSelect: document.getElementById('format-select'),
+        downloadBtn: document.getElementById('download-btn'),
+        preview: document.getElementById('preview'),
+        statusMsg: document.getElementById('status-msg'),
+        importModal: document.getElementById('import-modal'),
+        importCount: document.getElementById('import-count'),
+        importTarget: document.getElementById('import-target'),
+        modalCancel: document.getElementById('modal-cancel'),
+        modalConfirm: document.getElementById('modal-confirm')
+    };
+
+    let currentData = null;
+    let currentKey = null;
+    let pendingImportData = null;
+
+    // 1. Discover LocalStorage Keys
+    function discoverSources() {
+        const sources = [];
+        for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (key.includes('task_manager') || key.includes('tasks') || key.includes('todo')) {
+                sources.push(key);
+            }
+        }
+
+        // Populate Export Source
+        els.sourceSelect.innerHTML = '';
+        if (sources.length === 0) {
+            const opt = document.createElement('option');
+            opt.text = 'No task data found';
+            els.sourceSelect.add(opt);
+        } else {
+            sources.forEach(key => {
+                const opt = document.createElement('option');
+                opt.value = key;
+                opt.text = key;
+                els.sourceSelect.add(opt);
+            });
+        }
+
+        // Populate Import Target
+        els.importTargetKey.innerHTML = '<option value="">Select Destination Key...</option>';
+        sources.forEach(key => {
+            const opt = document.createElement('option');
+            opt.value = key;
+            opt.text = key;
+            els.importTargetKey.add(opt);
+        });
+        
+        // Add "New Key" option
+        const newOpt = document.createElement('option');
+        newOpt.value = 'new';
+        newOpt.text = '+ Create New Key';
+        els.importTargetKey.add(newOpt);
+    }
+
+    // 2. Load Data from LocalStorage
+    els.loadBtn.addEventListener('click', () => {
+        const key = els.sourceSelect.value;
+        if (!key) return;
+
+        try {
+            const rawData = localStorage.getItem(key);
+            if (!rawData) {
+                setStatus('No data found for this key.', 'error');
+                return;
+            }
+
+            try {
+                currentData = JSON.parse(rawData);
+                setStatus(`Loaded from ${key}`, 'success');
+            } catch (e) {
+                currentData = { raw: rawData };
+                setStatus(`Loaded raw data from ${key}`, 'success');
+            }
+
+            currentKey = key;
+            updatePreview();
+            els.downloadBtn.disabled = false;
+        } catch (e) {
+            setStatus('Error loading data: ' + e.message, 'error');
+        }
+    });
+
+    // 3. Handle File Import Selection
+    els.importFile.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = (event) => {
+            try {
+                const json = JSON.parse(event.target.result);
+                
+                // Basic validation
+                if (!json.tasks && !Array.isArray(json)) {
+                    setStatus('Invalid JSON structure. Expected an object with a "tasks" array or a root array.', 'error');
+                    pendingImportData = null;
+                    return;
+                }
+
+                pendingImportData = json;
+                
+                // Count tasks
+                const count = Array.isArray(json) ? json.length : (json.tasks ? json.tasks.length : 0);
+                
+                setStatus(`File loaded: ${count} tasks found. Select destination and click Import.`, 'success');
+                els.importBtn.disabled = false;
+                
+                // Preview
+                currentData = json;
+                currentKey = 'Import Preview';
+                updatePreview();
+
+            } catch (err) {
+                setStatus('Error parsing JSON file: ' + err.message, 'error');
+                pendingImportData = null;
+                els.importBtn.disabled = true;
+            }
+        };
+        reader.readAsText(file);
+    });
+
+    // 4. Handle Import Confirmation
+    els.importBtn.addEventListener('click', () => {
+        if (!pendingImportData) return;
+
+        let targetKey = els.importTargetKey.value;
+        
+        if (targetKey === 'new') {
+            // Generate a unique key
+            let newKey = `task_manager_imported_${Date.now()}`;
+            // Check if it exists, if so, increment
+            let counter = 1;
+            while (localStorage.getItem(newKey)) {
+                newKey = `task_manager_imported_${Date.now()}_${counter}`;
+                counter++;
+            }
+            targetKey = newKey;
+        }
+
+        els.importTarget.textContent = targetKey;
+        const count = Array.isArray(pendingImportData) ? pendingImportData.length : (pendingImportData.tasks ? pendingImportData.tasks.length : 0);
+        els.importCount.textContent = count;
+        
+        els.importModal.style.display = 'flex';
+    });
+
+    // 5. Confirm Import Action
+    els.modalConfirm.addEventListener('click', () => {
+        const targetKey = els.importTargetKey.value;
+        
+        try {
+            localStorage.setItem(targetKey, JSON.stringify(pendingImportData));
+            setStatus(`Successfully imported ${Array.isArray(pendingImportData) ? pendingImportData.length : pendingImportData.tasks.length} tasks to ${targetKey}`, 'success');
+            
+            // Refresh lists
+            discoverSources();
+            
+            // Reset
+            els.importFile.value = '';
+            els.importBtn.disabled = true;
+            pendingImportData = null;
+            els.importModal.style.display = 'none';
+            
+            // Load the newly imported data into preview
+            currentData = pendingImportData; // Wait, pending is null now. Re-load.
+            // Actually, let's just reload the key we just wrote
+            localStorage.setItem(targetKey, JSON.stringify(pendingImportData)); // Ensure it's there
+            currentData = pendingImportData;
+            currentKey = targetKey;
+            updatePreview();
+            els.downloadBtn.disabled = false;
+
+        } catch (e) {
+            setStatus('Error saving data: ' + e.message, 'error');
+        }
+    });
+
+    els.modalCancel.addEventListener('click', () => {
+        els.importModal.style.display = 'none';
+    });
+
+    // 6. Handle Download/Export
+    els.downloadBtn.addEventListener('click', () => {
+        if (!currentData) return;
+
+        const format = els.formatSelect.value;
+
+        if (format === 'print') {
+            window.print();
+        } else if (format === 'json') {
+            downloadFile('tasks_export.json', JSON.stringify(currentData, null, 2), 'application/json');
+        } else if (format === 'csv') {
+            downloadFile('tasks_export.csv', convertToCSV(currentData), 'text/csv');
+        }
+    });
+
+    // 7. Helper: Download File
+    function downloadFile(filename, content, mimeType) {
+        const blob = new Blob([content], { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        setStatus('Download started!', 'success');
+    }
+
+    // 8. Helper: Convert to CSV
+    function convertToCSV(objArray) {
+        const array = typeof objArray !== 'object' ? JSON.parse(objArray) : objArray;
+        let str = '';
+        
+        const headers = ['ID', 'Text', 'Time', 'Completed', 'Meta'];
+        str += headers.join(',') + '\r\n';
+
+        let tasks = [];
+        if (Array.isArray(array)) {
+            tasks = array;
+        } else if (array.tasks) {
+            tasks = array.tasks;
+        } else {
+            tasks = [array];
+        }
+
+        tasks.forEach(task => {
+            const row = [
+                escapeCsv(task.id || ''),
+                escapeCsv(task.text || ''),
+                escapeCsv(task.time || ''),
+                escapeCsv(task.completed ? 'Yes' : 'No'),
+                escapeCsv(task.meta ? JSON.stringify(task.meta) : '')
+            ];
+            str += row.join(',') + '\r\n';
+        });
+
+        return str;
+    }
+
+    function escapeCsv(value) {
+        if (typeof value !== 'string') value = JSON.stringify(value);
+        if (value.includes(',') || value.includes('"')) {
+            return `"${value.replace(/"/g, '""')}"`;
+        }
+        return value;
+    }
+
+    function updatePreview() {
+        if (!currentData) return;
+        
+        if (typeof currentData === 'object') {
+            els.preview.textContent = JSON.stringify(currentData, null, 2);
+        } else {
+            els.preview.textContent = currentData;
+        }
+    }
+
+    function setStatus(msg, type) {
+        els.statusMsg.textContent = msg;
+        els.statusMsg.className = 'status-msg ' + type;
+    }
+
+    // Init
+    discoverSources();
+</script>
+
+</body>
+</html>
